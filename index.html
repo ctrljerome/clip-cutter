@@ -340,19 +340,21 @@ function renderParts(){
     const r=document.createElement('div');r.className='part'+(p.id===S.sel?' sel':'');
     r.innerHTML=`<div class="h"><input type="checkbox" class="inc" ${p.on?'checked':''} title="Include in export"><b>Part ${i+1}</b><span class="mut">${fmt1(Math.max(0,p.end-p.start))}</span><button class="btn sm" title="Play this part">▶</button><button class="btn sm" title="Move up">↑</button><button class="btn sm" title="Move down">↓</button><button class="btn sm" title="Delete">✕</button></div>
     <div class="r"><button class="btn sm" title="Set start to playhead">⇤</button><input type="text" class="tin" value="${fmt1(p.start)}" aria-label="Start time"><button class="btn sm" title="Set end to playhead">⇥</button><input type="text" class="tin" value="${fmt1(p.end)}" aria-label="End time"></div>
-    <div class="f"><button class="btn sm chip ${p.layout.mode}" title="Switch between single and dual crop">${p.layout.mode==='dual'?'Dual crop':'Single crop'}</button><button class="btn sm">Export this part</button></div>`;
-    const inc=r.querySelector('.inc'),[pl,up,dn,del,ss,se,chip,ex]=r.querySelectorAll('button'),[a,b]=r.querySelectorAll('.tin');
+    <div class="f"><button class="btn sm chip ${p.layout.mode}" title="Switch between single and dual crop">${p.layout.mode==='dual'?'Dual crop':'Single crop'}</button><button class="btn sm" title="Duplicate this part">Duplicate</button><button class="btn sm" title="Export this part">Export</button></div>`;
+    const inc=r.querySelector('.inc'),[pl,up,dn,del,ss,se,chip,dup,ex]=r.querySelectorAll('button'),[a,b]=r.querySelectorAll('.tin');
     inc.onchange=()=>{p.on=inc.checked;renderTL();updateExport()};
     const setT=(inp,key)=>{const t=parseTime(inp.value),st=key==='start'?t:p.start,en=key==='end'?t:p.end;
       if(isNaN(t)||st<0||en>S.dur+.01||en<=st+.1){toast('Use a time like 1:23, 83 or 1h2m3s. The end must be after the start.');inp.value=fmt1(p[key]);return}
       p[key]=+t.toFixed(2);renderAll()};
     a.onchange=()=>setT(a,'start');b.onchange=()=>setT(b,'end');
     ss.onclick=()=>{p.start=+v.currentTime.toFixed(2);renderAll()};se.onclick=()=>{p.end=+v.currentTime.toFixed(2);renderAll()};
-    pl.onclick=()=>{S.cut=null;S.sel=p.id;v.currentTime=p.start;v.play();renderAll()};
+    pl.onclick=()=>{S.cutList=[p];S.cut=0;S.sel=p.id;v.currentTime=p.start;v.play();renderAll()};
     up.onclick=()=>{if(i){[S.parts[i-1],S.parts[i]]=[S.parts[i],S.parts[i-1]];renderAll()}};
     dn.onclick=()=>{if(i<S.parts.length-1){[S.parts[i+1],S.parts[i]]=[S.parts[i],S.parts[i+1]];renderAll()}};
     del.onclick=()=>{S.parts.splice(i,1);if(S.sel===p.id)S.sel=null;renderAll()};
     chip.onclick=()=>{p.layout.mode=p.layout.mode==='dual'?'single':'dual';fixLayout(p.layout);S.sel=p.id;renderAll()};
+    dup.onclick=()=>{const n={id:++uid,start:p.start,end:p.end,on:true,layout:structuredClone(p.layout)};
+      S.parts.splice(i+1,0,n);S.sel=n.id;renderAll();toast(`Part ${i+1} duplicated as part ${i+2}`)};
     ex.onclick=()=>startExport([p],'one');
     r.onclick=e=>{if(e.target.closest('button,input'))return;select(p.id);if(v.currentTime<p.start||v.currentTime>=p.end)v.currentTime=p.start};
     box.appendChild(r);
