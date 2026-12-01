@@ -1,0 +1,6 @@
+{
+  "name": "clipcutter",
+  "version": "1.0.0",
+  "description": "Video cutter: light copy for smooth playback, local transcription for captions, export.",
+  "scripts": { "start": "node server.js" }
+}
