@@ -71,6 +71,12 @@ h1{font-size:40px;line-height:1.1;letter-spacing:-.035em;font-weight:600;margin:
 .bx{position:absolute;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border-radius:4px;cursor:move}
 .bx span{position:absolute;top:3px;left:6px;font-size:11px;font-weight:700;color:var(--c);text-shadow:0 0 3px #000}
 .bx i{position:absolute;right:-2px;bottom:-2px;width:16px;height:16px;background:var(--c);cursor:nwse-resize;border-radius:4px 0 4px 0}
+#pv{width:100%}
+#fsbar{display:none;gap:12px;justify-content:center}
+#pv:fullscreen{background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 36px;overflow:hidden}
+#pv:-webkit-full-screen{background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 36px;overflow:hidden}
+#pv:fullscreen #views,#pv:-webkit-full-screen #views{width:100%}
+#pv:fullscreen #fsbar{display:flex}#pv:-webkit-full-screen #fsbar{display:flex}
 #info{margin-top:16px;color:var(--mut);font-variant-numeric:tabular-nums;text-align:center}
 #side{background:var(--surface);border-radius:18px;display:flex;flex-direction:column;overflow:hidden}
 #tabs{display:flex;padding:6px 8px 0;border-bottom:1px solid var(--line)}
@@ -135,12 +141,14 @@ h1{font-size:40px;line-height:1.1;letter-spacing:-.035em;font-weight:600;margin:
     <button class="btn sm" id="applyall">Apply to all parts</button>
     <div class="seg" id="viewSeg" title="Preview size"><button data-v="both" class="on">Both</button><button data-v="src">Source</button><button data-v="out">Result</button></div>
     <button class="btn sm ghost" id="ptoggle">Hide panel</button>
+    <button class="btn sm ghost" id="fs" title="Full screen preview (F)">Full screen</button>
    </div>
-   <div id="views">
+   <div id="pv"><div id="views">
     <div class="vw" id="vwSrc"><div class="cap">Source · drag the boxes to choose what to keep</div><div id="src"><video id="v" playsinline preload="auto"></video><div id="boxes"></div></div></div>
     <div class="vw" id="vwOut"><div class="cap">Result</div><canvas id="out"></canvas></div>
    </div>
    <div id="info"></div>
+   <div id="fsbar"><button class="btn" id="fsplay">▶ Play</button><button class="btn ghost" id="fsexit">Exit full screen</button></div></div>
   </div>
   <aside id="side">
    <div id="tabs"><button data-t="pt" class="on">Parts <em id="cnt" class="hide">0</em></button><button data-t="ex">Export</button></div>
@@ -172,7 +180,7 @@ h1{font-size:40px;line-height:1.1;letter-spacing:-.035em;font-weight:600;margin:
   </div>
   <div id="tl"><canvas id="wave"></canvas><div id="ph"></div></div>
   <div id="ruler"></div>
-  <div id="hint">Drag on the waveform to make a part. Click to seek. Drag a part's edges to trim. <kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> seek · <kbd>G</kbd> go to a time. Times can be typed as 83, 1:23, 1:02:03 or 1h2m3s.</div>
+  <div id="hint">Drag on the waveform to make a part. Click to seek. Drag a part's edges to trim. <kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> seek · <kbd>G</kbd> go to a time · <kbd>F</kbd> full screen. Times can be typed as 83, 1:23, 1:02:03 or 1h2m3s.</div>
  </div>
 </section>
 <div id="toast" class="hide"></div>
@@ -186,7 +194,8 @@ const v=$('v'),tl=$('tl');
 const fmt=t=>{t=Math.max(0,t||0);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=Math.floor(t%60);return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
 const fmt1=t=>fmt(t)+'.'+Math.floor((t%1)*10);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),3500)}
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function toast(m){const t=$('toast');(fsEl()||document.body).appendChild(t);t.textContent=m;t.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),3500)}
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()}
 
 /* ---------- layouts: single = one crop, dual = two crops ---------- */
@@ -309,7 +318,7 @@ v.onerror=()=>toast("This video can't be played in your browser. Try importing i
 
 /* ---------- shape & sizes ---------- */
 function setShape(){
-  const W=Math.max(320,$('views').clientWidth||innerWidth-80),gap=36,capH=Math.max(360,Math.round(innerHeight*.8)),oa=port()?9/16:16/9,src=$('src'),o=$('out'),m=S.view;
+  const W=Math.max(320,$('views').clientWidth||innerWidth-80),gap=36,capH=fsEl()?Math.max(300,innerHeight-200):Math.max(360,Math.round(innerHeight*.8)),oa=port()?9/16:16/9,src=$('src'),o=$('out'),m=S.view;
   $('vwSrc').classList.toggle('hide',m==='out');$('vwOut').classList.toggle('hide',m==='src');
   let sw=0,ow=0;
   if(m==='both'){const H=Math.min(capH,(W-gap)/(S.sa+oa));sw=H*S.sa;ow=H*oa}
@@ -317,7 +326,7 @@ function setShape(){
   src.style.aspectRatio=S.sa;if(sw)src.style.width=Math.round(sw)+'px';
   if(port()){o.width=540;o.height=960}else{o.width=960;o.height=540}
   o.style.aspectRatio=oa;o.style.height='auto';if(ow)o.style.width=Math.round(ow)+'px';
-  $('side').style.height=Math.max(440,$('main').offsetHeight)+'px';
+  if(!fsEl())$('side').style.height=Math.max(440,$('main').offsetHeight)+'px';
 }
 addEventListener('resize',()=>{if(S.id){setShape();drawWave()}});
 $('aspSeg').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===O.aspect)return;
@@ -434,12 +443,13 @@ function markIn(){S.markIn=v.currentTime;$('mk').textContent='In at '+fmt1(S.mar
 function markOut(){if(S.markIn!=null&&v.currentTime>S.markIn+.2){addPart(S.markIn,v.currentTime);S.markIn=null;$('mk').textContent=''}else toast('Press I first, then play to where the part should end.')}
 $('bin').onclick=markIn;$('bout').onclick=markOut;
 $('play').onclick=()=>v.paused?v.play():v.pause();
-v.onplay=()=>$('play').textContent='❚❚ Pause';v.onpause=()=>{$('play').textContent='▶ Play';
+v.onplay=()=>{$('play').textContent=$('fsplay').textContent='❚❚ Pause'};v.onpause=()=>{$('play').textContent=$('fsplay').textContent='▶ Play';
   if(S.cut!=null&&!v.seeking){const p=S.cutList[S.cut];if(!p||Math.abs(v.currentTime-p.end)>.25)S.cut=null}};
 $('bcut').onclick=()=>{S.cutList=S.parts.filter(p=>p.on);if(!S.cutList.length)return toast('Select a part first.');S.cut=0;v.currentTime=S.cutList[0].start;v.play()};
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||!S.id||e.ctrlKey||e.metaKey)return;
   if(e.key==='i')markIn();else if(e.key==='o')markOut();
   else if(e.key==='g'){e.preventDefault();$('goto').focus();$('goto').select()}
+  else if(e.key==='f'){e.preventDefault();toggleFs()}
   else if(e.code==='Space'){e.preventDefault();v.paused?v.play():v.pause()}
   else if(e.key==='ArrowLeft'){e.preventDefault();v.currentTime-=e.shiftKey?5:1}else if(e.key==='ArrowRight'){e.preventDefault();v.currentTime+=e.shiftKey?5:1}});
 
@@ -473,6 +483,14 @@ async function startExport(list,mode){
 }
 
 $('ecancel').onclick=()=>{$('ecancel').disabled=true;$('ecancel').textContent='Cancelling…';post('/api/cancel/'+S.id,{what:'export'})};
+
+/* full screen preview */
+function toggleFs(){
+  if(fsEl()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}
+  const el=$('pv'),f=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(f)f.call(el);else toast('Full screen is not supported in this browser.')}
+$('fs').onclick=toggleFs;$('fsexit').onclick=toggleFs;$('fsplay').onclick=()=>v.paused?v.play():v.pause();
+['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>{$('fs').textContent=fsEl()?'Exit full screen':'Full screen';setShape()}));
 
 /* delete current project, view size, panel, theme */
 confirmBtn($('del'),'Delete project?',async()=>{const id=S.id;v.pause();v.removeAttribute('src');v.load();
