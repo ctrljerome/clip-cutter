@@ -203,6 +203,17 @@ http.createServer(async (req, res) => {
     if (!j) return send(res, { error: 'Unknown project' }, 404);
     return send(res, { ...j, meta: j.state === 'ready' ? readMeta(id) : undefined });
   }
+  if (m = p.match(/^\/api\/state\/(\w+)$/)) { // editor state (parts, crops, settings) saved with the project
+    const id = m[1], f = path.join(dir(id), 'state.json');
+    if (!fs.existsSync(dir(id))) return send(res, { error: 'Unknown project' }, 404);
+    if (req.method === 'GET') { try { return send(res, JSON.parse(fs.readFileSync(f))); } catch { return send(res, {}); } }
+    if (req.method === 'POST') {
+      const o = await body(req), txt = JSON.stringify(o);
+      if (txt.length > 2e6) return send(res, { error: 'Too large' }, 413);
+      try { fs.writeFileSync(f + '.tmp', txt); fs.renameSync(f + '.tmp', f); } catch (e) { return send(res, { error: e.message }, 500); }
+      return send(res, { ok: true });
+    }
+  }
   if (req.method === 'POST' && (m = p.match(/^\/api\/delete\/(\w+)$/))) {
     const id = m[1], j = jobs[id];
     if (j && j.state === 'working') { j.cancel = true; killAll(id); }

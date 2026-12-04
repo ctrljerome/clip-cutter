@@ -117,7 +117,7 @@ h1{font-size:40px;line-height:1.1;letter-spacing:-.035em;font-weight:600;margin:
 </style></head><body>
 <header>
  <div class="logo"><i class="mark"></i><span>Clip Cutter</span><small>by Jerome Torres</small></div><div id="ttl"></div><span class="grow"></span>
- <button class="btn ghost hide" id="del">Delete project</button><button class="btn ghost hide" id="new">New video</button><button class="icon" id="theme" title="Switch light / dark" aria-label="Switch light or dark theme">◐</button>
+ <span id="saved" class="mut" style="font-size:12.5px"></span><button class="btn ghost hide" id="del">Delete project</button><button class="btn ghost hide" id="new">New video</button><button class="icon" id="theme" title="Switch light / dark" aria-label="Switch light or dark theme">◐</button>
 </header>
 
 <section id="home">
@@ -307,13 +307,23 @@ async function load(id){const j=await fetch('/api/jobs/'+id).then(r=>r.json());
   if(j.state==='ready')open_(id,j.meta);else if(j.state==='working'){busy('Resuming…',true);track(id)}}
 $('new').onclick=()=>{v.pause();location.hash='';S.id=null;$('job').classList.add('hide');showEd(false);recent()};
 
-function open_(id,meta){
-  Object.assign(S,{id,dur:meta.duration,parts:[],sel:null,markIn:null,cut:null,peaks:[],sa:16/9});
-  S.def=mkLayout();v.src=`/files/${id}/preview.mp4`;$('ttl').textContent=meta.title||'';location.hash=id;
-  showEd(true);tab('pt');$('res').classList.add('hide');$('est').textContent='';setShape();renderAll();
+async function open_(id,meta){
+  S.ready=false;clearTimeout(S.st);
+  Object.assign(S,{id,dur:meta.duration,parts:[],sel:null,markIn:null,cut:null,peaks:[],sa:16/9,resumeT:0});
+  S.def=mkLayout();
+  const st=await fetch('/api/state/'+id).then(r=>r.json()).catch(()=>({}));
+  if(S.id!==id)return;
+  applyState(st);S.resumeT=+st.t||0;
+  v.src=`/files/${id}/preview.mp4`;$('ttl').textContent=meta.title||'';location.hash=id;
+  showEd(true);tab('pt');$('res').classList.add('hide');$('est').textContent='';$('saved').textContent='';
+  S.ready=true;setShape();renderAll();
   fetch('/api/peaks/'+id).then(r=>r.json()).then(p=>{S.peaks=p;drawWave()});
 }
-v.onloadedmetadata=()=>{S.sa=v.videoWidth/v.videoHeight;S.def=mkLayout();S.parts.forEach(p=>{p.layout=mkLayout(p.layout.mode,p.layout.split)});setShape();renderAll()};
+v.onloadedmetadata=()=>{
+  const sa=v.videoWidth/v.videoHeight;
+  if(Math.abs(sa-S.sa)>.001){S.sa=sa;S.def=mkLayout();S.parts.forEach(p=>{p.layout=mkLayout(p.layout.mode,p.layout.split)})}
+  if(S.resumeT){v.currentTime=Math.max(0,Math.min(S.resumeT,S.dur-.1));S.resumeT=0}
+  setShape();renderAll()};
 v.onerror=()=>toast("This video can't be played in your browser. Try importing it again.");
 
 /* ---------- shape & sizes ---------- */
@@ -333,7 +343,7 @@ $('aspSeg').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===
   document.querySelectorAll('#aspSeg button').forEach(x=>x.classList.toggle('on',x===b));O.aspect=b.dataset.v;
   const re=L=>Object.assign(L,mkLayout(L.mode,L.split));re(S.def);S.parts.forEach(p=>re(p.layout));setShape();renderAll();
   if(S.parts.length)toast('Crops were reset for the new shape')};
-$('emSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#emSeg button').forEach(x=>x.classList.toggle('on',x===b));O.emode=b.dataset.v;updateExport()};
+$('emSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#emSeg button').forEach(x=>x.classList.toggle('on',x===b));O.emode=b.dataset.v;updateExport();saveState()};
 function tab(t){if($('side').classList.contains('hide'))$('ptoggle').click();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   document.querySelectorAll('.tabp').forEach(p=>p.classList.toggle('hide',p.id!=='p-'+t))}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
@@ -351,7 +361,7 @@ function renderParts(){
     <div class="r"><button class="btn sm" title="Set start to playhead">⇤</button><input type="text" class="tin" value="${fmt1(p.start)}" aria-label="Start time"><button class="btn sm" title="Set end to playhead">⇥</button><input type="text" class="tin" value="${fmt1(p.end)}" aria-label="End time"></div>
     <div class="f"><button class="btn sm chip ${p.layout.mode}" title="Switch between single and dual crop">${p.layout.mode==='dual'?'Dual crop':'Single crop'}</button><button class="btn sm" title="Duplicate this part">Duplicate</button><button class="btn sm" title="Export this part">Export</button></div>`;
     const inc=r.querySelector('.inc'),[pl,up,dn,del,ss,se,chip,dup,ex]=r.querySelectorAll('button'),[a,b]=r.querySelectorAll('.tin');
-    inc.onchange=()=>{p.on=inc.checked;renderTL();updateExport()};
+    inc.onchange=()=>{p.on=inc.checked;renderTL();updateExport();saveState()};
     const setT=(inp,key)=>{const t=parseTime(inp.value),st=key==='start'?t:p.start,en=key==='end'?t:p.end;
       if(isNaN(t)||st<0||en>S.dur+.01||en<=st+.1){toast('Use a time like 1:23, 83 or 1h2m3s. The end must be after the start.');inp.value=fmt1(p[key]);return}
       p[key]=+t.toFixed(2);renderAll()};
@@ -368,7 +378,7 @@ function renderParts(){
     r.onclick=e=>{if(e.target.closest('button,input'))return;select(p.id);if(v.currentTime<p.start||v.currentTime>=p.end)v.currentTime=p.start};
     box.appendChild(r);
   });
-  updateExport();
+  updateExport();saveState();
 }
 function updateExport(){
   const on=S.parts.filter(p=>p.on),n=on.length;$('nsel').textContent=n;$('nall').textContent=S.parts.length;
@@ -388,7 +398,7 @@ addEventListener('mousemove',e=>{
     if(S.bd.size)b.w=Math.min(px-b.x,1-b.x,(1-b.y)*A/S.sa);else{b.x=px-S.bd.dx;b.y=py-S.bd.dy}
     fixBox(b,A);renderBoxes()}});
 addEventListener('mouseup',()=>{
-  if(S.bd){S.bd=null;return}
+  if(S.bd){S.bd=null;saveState();return}
   if(S.rs){S.rs=null;renderAll();return}
   const d=S.drag;if(!d)return;S.drag=null;const s=Math.min(d.a,d.b),e=Math.max(d.a,d.b);
   if(e-s<.4*Math.max(1,S.dur/600)){v.currentTime=d.a;renderTL()}else addPart(s,e)});
@@ -443,7 +453,7 @@ function markIn(){S.markIn=v.currentTime;$('mk').textContent='In at '+fmt1(S.mar
 function markOut(){if(S.markIn!=null&&v.currentTime>S.markIn+.2){addPart(S.markIn,v.currentTime);S.markIn=null;$('mk').textContent=''}else toast('Press I first, then play to where the part should end.')}
 $('bin').onclick=markIn;$('bout').onclick=markOut;
 $('play').onclick=()=>v.paused?v.play():v.pause();
-v.onplay=()=>{$('play').textContent=$('fsplay').textContent='❚❚ Pause'};v.onpause=()=>{$('play').textContent=$('fsplay').textContent='▶ Play';
+v.onplay=()=>{$('play').textContent=$('fsplay').textContent='❚❚ Pause'};v.onpause=()=>{$('play').textContent=$('fsplay').textContent='▶ Play';saveState();
   if(S.cut!=null&&!v.seeking){const p=S.cutList[S.cut];if(!p||Math.abs(v.currentTime-p.end)>.25)S.cut=null}};
 $('bcut').onclick=()=>{S.cutList=S.parts.filter(p=>p.on);if(!S.cutList.length)return toast('Select a part first.');S.cut=0;v.currentTime=S.cutList[0].start;v.play()};
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||!S.id||e.ctrlKey||e.metaKey)return;
@@ -483,6 +493,33 @@ async function startExport(list,mode){
 }
 
 $('ecancel').onclick=()=>{$('ecancel').disabled=true;$('ecancel').textContent='Cancelling…';post('/api/cancel/'+S.id,{what:'export'})};
+
+/* auto-save: parts, crops and settings are stored with the project */
+const okBox=b=>b&&[b.x,b.y,b.w].every(n=>typeof n==='number'&&isFinite(n));
+const validL=L=>L&&(L.mode==='single'||L.mode==='dual')&&typeof L.split==='number'&&okBox(L.single)&&okBox(L.a)&&okBox(L.b);
+function stateObj(){return {v:1,sa:S.sa,aspect:O.aspect,emode:O.emode,quality:$('q').value,sel:S.sel,def:S.def,t:v.currentTime||0,
+  parts:S.parts.map(p=>({id:p.id,start:p.start,end:p.end,on:p.on,layout:p.layout}))}}
+function applyState(st){
+  if(!st||!Array.isArray(st.parts))return;
+  if(st.sa>0)S.sa=st.sa;
+  if(st.aspect==='9:16'||st.aspect==='16:9'){O.aspect=st.aspect;document.querySelectorAll('#aspSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===O.aspect))}
+  if(st.emode==='one'||st.emode==='separate'){O.emode=st.emode;document.querySelectorAll('#emSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===O.emode))}
+  if(st.quality)$('q').value=st.quality;
+  if(validL(st.def)){S.def=st.def;fixLayout(S.def)}
+  S.parts=st.parts.filter(p=>isFinite(p.start)&&isFinite(p.end)).map(p=>{const L=validL(p.layout)?p.layout:mkLayout();fixLayout(L);
+    return {id:p.id||++uid,start:+p.start,end:+p.end,on:p.on!==false,layout:L}});
+  uid=Math.max(uid,...S.parts.map(p=>p.id||0));
+  S.sel=S.parts.some(p=>p.id===st.sel)?st.sel:null;
+}
+function saveState(){if(!S.id||!S.ready)return;$('saved').textContent='Saving…';clearTimeout(S.st);S.st=setTimeout(flushState,400)}
+function flushState(){
+  if(!S.id||!S.ready)return;const id=S.id;
+  fetch('/api/state/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(stateObj()),keepalive:true})
+    .then(r=>{if(S.id===id)$('saved').textContent=r.ok?'Saved':'Not saved'}).catch(()=>{$('saved').textContent='Not saved'})}
+function beacon(){if(S.id&&S.ready){clearTimeout(S.st);navigator.sendBeacon('/api/state/'+S.id,new Blob([JSON.stringify(stateObj())],{type:'application/json'}))}}
+addEventListener('pagehide',beacon);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')beacon()});
+$('q').onchange=saveState;
 
 /* full screen preview */
 function toggleFs(){
